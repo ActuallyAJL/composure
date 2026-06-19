@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using CorrespondenceHub.App.Theming;
 using CorrespondenceHub.Core;
 using CorrespondenceHub.Core.Models;
 using CorrespondenceHub.Core.Services;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window
     private EmailContent? _current;
     private string? _currentEntryId;
     private bool _webReady;
+    private bool _initTheme;
 
     public MainWindow()
     {
@@ -30,9 +32,52 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        InitThemeControls();
         await InitWebViewAsync();
         LoadInbox();
         _ = RefreshUsageAsync();
+    }
+
+    // ---- Theme & styling ----
+
+    private void InitThemeControls()
+    {
+        _initTheme = true;
+        var s = App.Settings;
+        FontCombo.ItemsSource = ThemeManager.FontChoices;
+        AccentCombo.ItemsSource = Enum.GetNames(typeof(AppAccent));
+        FontCombo.SelectedItem = Array.IndexOf(ThemeManager.FontChoices, s.Font) >= 0 ? s.Font : "Segoe UI";
+        AccentCombo.SelectedItem = s.Accent;
+        ThemeToggle.Content = s.Dark ? "☀ Light" : "🌙 Dark";
+        _initTheme = false;
+    }
+
+    private void ApplyAndSave()
+    {
+        var s = App.Settings;
+        ThemeManager.Apply(s.Dark, s.AccentEnum, s.Font);
+        s.Save();
+    }
+
+    private void ThemeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        App.Settings.Dark = !App.Settings.Dark;
+        ThemeToggle.Content = App.Settings.Dark ? "☀ Light" : "🌙 Dark";
+        ApplyAndSave();
+    }
+
+    private void FontCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initTheme) return;
+        App.Settings.Font = FontCombo.SelectedItem as string ?? "Segoe UI";
+        ApplyAndSave();
+    }
+
+    private void AccentCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initTheme) return;
+        App.Settings.Accent = AccentCombo.SelectedItem as string ?? "Blue";
+        ApplyAndSave();
     }
 
     private async System.Threading.Tasks.Task RefreshUsageAsync()
