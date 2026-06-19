@@ -1,0 +1,263 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using CorrespondenceHub.Core;
+using CorrespondenceHub.Core.Models;
+using CorrespondenceHub.Core.Services;
+using Microsoft.Web.WebView2.Core;
+
+namespace CorrespondenceHub.App;
+
+/// <summary>Interaction logic for MainWindow.xaml</summary>
+public partial class MainWindow : Window
+{
+    private readonly OutlookService _outlook = new();
+    private readonly SoftenerService _softener = new();
+    private readonly UsageService _usage = new();
+
+    private static readonly Brush UsageGray = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0x9A));
+    private static readonly Brush UsageWhite = new SolidColorBrush(Color.FromRgb(0xF0, 0xF0, 0xF0));
+    private static readonly Brush UsageRed = new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C));
+    private EmailContent? _current;
+    private string? _currentEntryId;
+    private bool _webReady;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        await InitWebViewAsync();
+        LoadInbox();
+        _ = RefreshUsageAsync();
+    }
+
+    private async System.Threading.Tasks.Task RefreshUsageAsync()
+    {
+        try
+        {
+            var s = await _usage.GetAsync();
+            UsageBar.Inlines.Clear();
+            AddUsageWindow("5-hour", s.FiveHour, weekly: false);
+            UsageBar.Inlines.Add(new Run("          ") { Foreground = UsageGray });
+            AddUsageWindow("Weekly", s.Weekly, weekly: true);
+        }
+        catch
+        {
+            UsageBar.Inlines.Clear();
+            UsageBar.Inlines.Add(new Run("Usage ") { Foreground = UsageGray });
+            UsageBar.Inlines.Add(RedQ());
+            UsageBar.Inlines.Add(new Run("  (couldn't reach the usage service)") { Foreground = UsageGray });
+        }
+    }
+
+    private void AddUsageWindow(string label, UsageWindow? w, bool weekly)
+    {
+        UsageBar.Inlines.Add(new Run($"{label}: ") { Foreground = UsageGray });
+        if (w is null) { UsageBar.Inlines.Add(RedQ()); UsageBar.Inlines.Add(new Run(" remaining") { Foreground = UsageGray }); return; }
+
+        UsageBar.Inlines.Add(new Run($"{w.PercentRemaining:0}% ") { Foreground = UsageWhite, FontWeight = FontWeights.SemiBold });
+        UsageBar.Inlines.Add(new Run("remaining · resets ") { Foreground = UsageGray });
+        if (!w.HasReset) { UsageBar.Inlines.Add(RedQ()); return; }
+        string when = weekly
+            ? w.ResetsAt.ToLocalTime().ToString("ddd, MMM d")
+            : w.ResetsAt.ToLocalTime().ToString("h:mm tt");
+        UsageBar.Inlines.Add(new Run(when) { Foreground = UsageWhite });
+    }
+
+    private static Run RedQ() => new("?") { Foreground = UsageRed, FontWeight = FontWeights.Bold };
+
+    private async System.Threading.Tasks.Task InitWebViewAsync()
+    {
+        // Disable Edge's automatic "force dark" so emails render with their true colors.
+        var options = new CoreWebView2EnvironmentOptions("--disable-features=WebContentsForceDark");
+        var env = await CoreWebView2Environment.CreateAsync(null, null, options);
+        await BodyView.EnsureCoreWebView2Async(env);
+
+        try { BodyView.CoreWebView2.Profile.PreferredColorScheme = CoreWebView2PreferredColorScheme.Light; } catch { /* older runtime */ }
+
+        var s = BodyView.CoreWebView2.Settings;
+        s.IsScriptEnabled = false;            // emails never run JS
+        s.AreHostObjectsAllowed = false;
+        s.IsWebMessageEnabled = false;
+        s.AreDefaultContextMenusEnabled = false;
+        s.IsStatusBarEnabled = false;
+
+        // Privacy/safety: block ALL remote resource loads (tracking pixels, remote images).
+        BodyView.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        BodyView.CoreWebView2.WebResourceRequested += (_, args) =>
+        {
+            var uri = args.Request.Uri ?? "";
+            if (uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                args.Response = BodyView.CoreWebView2.Environment
+                    .CreateWebResourceResponse(null, 204, "No Content", "");
+            }
+        };
+
+        _webReady = true;
+        BodyView.CoreWebView2.NavigateToString(Shell("Select an email to read it here."));
+    }
+
+    private void LoadInbox()
+    {
+        try
+        {
+            var items = _outlook.GetRecentInbox(100);
+            EmailList.ItemsSource = items;
+            StatusText.Text = $"{items.Count} messages loaded.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Could not read Outlook.";
+            MessageBox.Show(this,
+                ex.Message + "\n\nMake sure classic Outlook is running and signed in.",
+                "Correspondence Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void EmailList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (EmailList.SelectedItem is not EmailSummary sel) return;
+        try
+        {
+            var c = _outlook.GetContent(sel.EntryId);
+            _current = c;
+            _currentEntryId = sel.EntryId;
+            DetailSubject.Text = string.IsNullOrWhiteSpace(c.Subject) ? "(no subject)" : c.Subject;
+            DetailMeta.Text = $"From: {c.SenderName}    To: {c.To}    {c.ReceivedTime:dddd, MMM d, yyyy h:mm tt}";
+            if (_webReady)
+            {
+                var html = !string.IsNullOrWhiteSpace(c.Html)
+                    ? c.Html
+                    : Shell("<pre style='white-space:pre-wrap;font-family:Segoe UI,Arial,sans-serif'>"
+                            + System.Net.WebUtility.HtmlEncode(c.PlainText) + "</pre>");
+                NavigateSafe(html);
+            }
+            ResetComposer();
+        }
+        catch (Exception ex)
+        {
+            DetailSubject.Text = "(could not open message)";
+            DetailMeta.Text = ex.Message;
+        }
+    }
+
+    private async void CheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        var draft = DraftBox.Text;
+        if (string.IsNullOrWhiteSpace(draft))
+        {
+            CheckStatus.Text = "Type a draft first.";
+            return;
+        }
+
+        CheckButton.IsEnabled = false;
+        CheckStatus.Text = "Checking with Claude…";
+        VerdictText.Text = "";
+        NoteText.Text = "";
+        CopyButton.IsEnabled = false;
+
+        try
+        {
+            string? to = _current?.SenderName;
+            string? replyingTo = _current is null
+                ? null
+                : $"Subject: {_current.Subject}\n\n{Trim(_current.PlainText, 1500)}";
+
+            var result = await _softener.CheckAsync(draft, to, replyingTo);
+
+            PreparedBox.Text = result.Text;
+            CopyButton.IsEnabled = true;
+            SendButton.IsEnabled = _currentEntryId is not null;
+            if (result.IsAcceptable)
+            {
+                VerdictText.Text = "✓ ACCEPTABLE — your words, unchanged";
+                VerdictText.Foreground = new SolidColorBrush(Color.FromRgb(0x1E, 0x7E, 0x34));
+                NoteText.Text = "";
+            }
+            else
+            {
+                VerdictText.Text = "● REVISED";
+                VerdictText.Foreground = new SolidColorBrush(Color.FromRgb(0xA8, 0x5B, 0x00));
+                NoteText.Text = result.Note;
+            }
+            CheckStatus.Text = $"Checked — {Units.Compact(result.TotalTokens)} tokens " +
+                $"(in {Units.Compact(result.InputTokens)}, out {Units.Compact(result.OutputTokens)}, cache {Units.Compact(result.CacheCreationTokens + result.CacheReadTokens)}).";
+            _ = RefreshUsageAsync();
+        }
+        catch (Exception ex)
+        {
+            CheckStatus.Text = "Check failed.";
+            MessageBox.Show(this, ex.Message, "Softener", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            CheckButton.IsEnabled = true;
+        }
+    }
+
+    private void CopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(PreparedBox.Text)) return;
+        try { Clipboard.SetText(PreparedBox.Text); CheckStatus.Text = "Copied to clipboard."; } catch { }
+    }
+
+    private void SendButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentEntryId is null || _current is null) return;
+        var text = PreparedBox.Text;
+        if (string.IsNullOrWhiteSpace(text)) { CheckStatus.Text = "Nothing to send."; return; }
+
+        var confirm = MessageBox.Show(this,
+            $"Send this reply to {_current.SenderName}?\n\nIt will be sent through Outlook now.",
+            "Send reply", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        try
+        {
+            SendButton.IsEnabled = false;
+            var recipients = _outlook.SendReply(_currentEntryId, text);
+            CheckStatus.Text = $"Sent to {recipients}.";
+            DraftBox.Clear();
+            PreparedBox.Clear();
+            VerdictText.Text = "";
+            NoteText.Text = "";
+            CopyButton.IsEnabled = false;
+        }
+        catch (Exception ex)
+        {
+            SendButton.IsEnabled = true;
+            MessageBox.Show(this, ex.Message, "Send failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ResetComposer()
+    {
+        DraftBox.Clear();
+        PreparedBox.Clear();
+        VerdictText.Text = "";
+        NoteText.Text = "";
+        CheckStatus.Text = "";
+        CopyButton.IsEnabled = false;
+        SendButton.IsEnabled = false;
+    }
+
+    private void NavigateSafe(string html)
+    {
+        try { BodyView.CoreWebView2.NavigateToString(html); }
+        catch { BodyView.CoreWebView2.NavigateToString(Shell("(This message is too large to preview here.)")); }
+    }
+
+    private static string Trim(string s, int max) =>
+        string.IsNullOrEmpty(s) ? "" : (s.Length <= max ? s : s[..max] + "…");
+
+    private static string Shell(string innerHtml) =>
+        "<html><head><meta charset='utf-8'></head>" +
+        "<body style='font-family:Segoe UI,Arial,sans-serif;color:#202124;padding:18px;margin:0;'>" +
+        innerHtml + "</body></html>";
+}

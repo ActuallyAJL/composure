@@ -1,0 +1,27 @@
+# Machine-specific, regenerable from the Windows cert store (scripts/Update-CaBundle.ps1)
+config/ca-bundle.pem
+
+# Real correspondence content — do not push message text to GitHub, even a private mirror.
+# Keep the folders (via .gitkeep) but ignore their contents.
+drafts/*
+!drafts/.gitkeep
+data/*
+!data/.gitkeep
+views/*
+!views/.gitkeep
+
+# Engine scratch
+.engine/
+
+# .NET build outputs
+app/**/bin/
+app/**/obj/
+app/**/.vs/
+
+# CLAUDE.md is workspace-synced, never committed to the repo
+CLAUDE.md
+**/CLAUDE.md
+
+# Personal voice profile contains real email excerpts — keep it local.
+# A sanitized voice.example.md is committed instead.
+voice.md
