@@ -301,6 +301,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private void EmailList_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (EmailList.SelectedItem is not EmailSummary sel || string.IsNullOrEmpty(sel.EntryId)) return;
+        try
+        {
+            var c = _outlook.GetContent(sel.EntryId);
+            new MessageWindow(c) { Owner = this }.Show();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Open message", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     // SEGREGATION INVARIANT: only text that has been through Claude and lives in ApprovedBox
     // may ever be sent. The raw ReplyInput text is NEVER read by the send path.
     private bool _reviewed;

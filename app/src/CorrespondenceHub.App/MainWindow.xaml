@@ -72,6 +72,7 @@
             <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="14,6" Foreground="{DynamicResource TextMuted}" FontSize="11" Text="Loading…"/>
             <ListView x:Name="EmailList" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextPrimary}"
                       SelectionChanged="EmailList_SelectionChanged"
+                      MouseDoubleClick="EmailList_DoubleClick"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
