@@ -116,45 +116,58 @@
 
             <GridSplitter x:Name="ComposerSplitter" Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource Divider}"/>
 
-            <!-- Reply composer -->
+            <!-- Reply composer: compose → review (friendly diff) → send approved only -->
             <DockPanel Grid.Row="3" Background="{DynamicResource ComposerBg}">
                 <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBg}" Padding="14,8">
-                    <TextBlock Text="Draft a reply — Claude checks it before it leaves" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
-                </Border>
-                <Grid Margin="14,10,14,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="14"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Your draft -->
-                    <DockPanel Grid.Column="0">
-                        <TextBlock DockPanel.Dock="Top" Text="Your draft" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
-                        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                            <Button x:Name="CheckButton" Content="Check with Claude" Click="CheckButton_Click" Padding="14,6" DockPanel.Dock="Left"/>
-                            <TextBlock x:Name="CheckStatus" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
-                        </DockPanel>
-                        <TextBox x:Name="DraftBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                                 FontSize="13" Padding="8"
-                                 Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"/>
+                    <DockPanel>
+                        <TextBlock x:Name="ComposerStatus" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="ReplyHeader" Text="↩ Reply" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
                     </DockPanel>
+                </Border>
 
-                    <!-- Prepared reply -->
-                    <DockPanel Grid.Column="2">
-                        <TextBlock DockPanel.Dock="Top" Text="Prepared reply (edit if needed)" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
-                        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                            <Button x:Name="SendButton" Content="Send reply" Click="SendButton_Click" Padding="16,6" DockPanel.Dock="Left"
-                                    IsEnabled="False" Background="{DynamicResource Accent}" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
-                            <Button x:Name="CopyButton" Content="Copy" Click="CopyButton_Click" Padding="12,6" Margin="8,0,0,0" DockPanel.Dock="Left" IsEnabled="False"/>
-                            <TextBlock x:Name="VerdictText" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                        </DockPanel>
-                        <TextBlock x:Name="NoteText" DockPanel.Dock="Top" Text="" FontSize="11" Foreground="#C8862B" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                        <TextBox x:Name="PreparedBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                <!-- COMPOSE: type your reply (this raw text can never be sent directly) -->
+                <DockPanel x:Name="ComposePanel" Margin="14,10,14,12">
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button x:Name="ReviewButton" Content="Review with Claude" Click="ReviewButton_Click" Padding="14,6" DockPanel.Dock="Left"
+                                Background="{DynamicResource Accent}" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+                        <TextBlock Text="Nothing sends until Claude reviews it." Margin="12,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                    </DockPanel>
+                    <TextBox x:Name="ReplyInput" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             FontSize="13" Padding="10" BorderThickness="0"
+                             Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"/>
+                </DockPanel>
+
+                <!-- REVIEW: friendly diff (old vs new) + the approved text that will actually send -->
+                <DockPanel x:Name="ReviewPanel" Margin="14,10,14,12" Visibility="Collapsed">
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button x:Name="SendButton" Content="Send approved reply" Click="SendButton_Click" Padding="16,6" DockPanel.Dock="Left"
+                                IsEnabled="False" Background="{DynamicResource Accent}" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+                        <Button x:Name="BackToEditButton" Content="Back to edit" Click="BackToEditButton_Click" Padding="12,6" Margin="8,0,0,0" DockPanel.Dock="Left"/>
+                        <TextBlock x:Name="VerdictText" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="NoteText" Grid.Row="0" Text="What Claude changed — red = removed, green = added:"
+                                   FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <Border Grid.Row="1" Background="{DynamicResource WindowBg}" Padding="8">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <TextBlock x:Name="DiffView" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextPrimary}"/>
+                            </ScrollViewer>
+                        </Border>
+                        <TextBlock Grid.Row="2" Text="Approved reply — this exact text is what sends (edit if you like):"
+                                   FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,8,0,4"/>
+                        <TextBox Grid.Row="3" x:Name="ApprovedBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                  FontSize="13" Padding="8"
                                  Background="{DynamicResource PreparedBg}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"/>
-                    </DockPanel>
-                </Grid>
+                    </Grid>
+                </DockPanel>
             </DockPanel>
         </Grid>
 

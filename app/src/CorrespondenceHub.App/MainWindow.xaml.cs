@@ -301,21 +301,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void CheckButton_Click(object sender, RoutedEventArgs e)
+    // SEGREGATION INVARIANT: only text that has been through Claude and lives in ApprovedBox
+    // may ever be sent. The raw ReplyInput text is NEVER read by the send path.
+    private bool _reviewed;
+
+    private async void ReviewButton_Click(object sender, RoutedEventArgs e)
     {
-        var draft = DraftBox.Text;
-        if (string.IsNullOrWhiteSpace(draft))
-        {
-            CheckStatus.Text = "Type a draft first.";
-            return;
-        }
+        var draft = ReplyInput.Text; // raw — cannot be sent
+        if (string.IsNullOrWhiteSpace(draft)) { ComposerStatus.Text = "Type a reply first."; return; }
 
-        CheckButton.IsEnabled = false;
-        CheckStatus.Text = "Checking with Claude…";
-        VerdictText.Text = "";
-        NoteText.Text = "";
-        CopyButton.IsEnabled = false;
-
+        ReviewButton.IsEnabled = false;
+        ComposerStatus.Text = "Reviewing with Claude…";
         try
         {
             string? to = _current?.SenderName;
@@ -325,63 +321,86 @@ public partial class MainWindow : Window
 
             var result = await _softener.CheckAsync(draft, to, replyingTo);
 
-            PreparedBox.Text = result.Text;
-            CopyButton.IsEnabled = true;
+            RenderDiff(draft, result.Text);
+            ApprovedBox.Text = result.Text;            // approved = the post-Claude text only
+            _reviewed = true;
             SendButton.IsEnabled = _currentEntryId is not null;
+
             if (result.IsAcceptable)
             {
                 VerdictText.Text = "✓ ACCEPTABLE — your words, unchanged";
                 VerdictText.Foreground = new SolidColorBrush(Color.FromRgb(0x1E, 0x7E, 0x34));
-                NoteText.Text = "";
             }
             else
             {
-                VerdictText.Text = "● REVISED";
-                VerdictText.Foreground = new SolidColorBrush(Color.FromRgb(0xA8, 0x5B, 0x00));
-                NoteText.Text = result.Note;
+                VerdictText.Text = "● REVISED" + (string.IsNullOrWhiteSpace(result.Note) ? "" : " — " + result.Note);
+                VerdictText.Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0x86, 0x2B));
             }
-            CheckStatus.Text = $"Checked — {Units.Compact(result.TotalTokens)} tokens " +
-                $"(in {Units.Compact(result.InputTokens)}, out {Units.Compact(result.OutputTokens)}, cache {Units.Compact(result.CacheCreationTokens + result.CacheReadTokens)}).";
+            ComposerStatus.Text = $"{Units.Compact(result.TotalTokens)} tokens";
+            ComposePanel.Visibility = Visibility.Collapsed;
+            ReviewPanel.Visibility = Visibility.Visible;
             _ = RefreshUsageAsync();
         }
         catch (Exception ex)
         {
-            CheckStatus.Text = "Check failed.";
+            ComposerStatus.Text = "Review failed.";
             MessageBox.Show(this, ex.Message, "Softener", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        finally
+        finally { ReviewButton.IsEnabled = true; }
+    }
+
+    private void RenderDiff(string oldText, string newText)
+    {
+        DiffView.Inlines.Clear();
+        var removed = new SolidColorBrush(Color.FromRgb(0xD1, 0x1F, 0x1F));
+        var added = new SolidColorBrush(Color.FromRgb(0x1E, 0x7E, 0x34));
+        foreach (var seg in TextDiff.Words(oldText, newText))
         {
-            CheckButton.IsEnabled = true;
+            var run = new Run(seg.Text);
+            switch (seg.Kind)
+            {
+                case DiffKind.Removed:
+                    run.Foreground = removed;
+                    run.TextDecorations = TextDecorations.Strikethrough;
+                    break;
+                case DiffKind.Added:
+                    run.Foreground = added;
+                    run.FontWeight = FontWeights.SemiBold;
+                    break;
+                default:
+                    run.Foreground = (Brush)FindResource("TextPrimary");
+                    break;
+            }
+            DiffView.Inlines.Add(run);
         }
     }
 
-    private void CopyButton_Click(object sender, RoutedEventArgs e)
+    private void BackToEditButton_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrEmpty(PreparedBox.Text)) return;
-        try { Clipboard.SetText(PreparedBox.Text); CheckStatus.Text = "Copied to clipboard."; } catch { }
+        _reviewed = false;
+        SendButton.IsEnabled = false;
+        ReviewPanel.Visibility = Visibility.Collapsed;
+        ComposePanel.Visibility = Visibility.Visible;
     }
 
     private void SendButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_currentEntryId is null || _current is null) return;
-        var text = PreparedBox.Text;
-        if (string.IsNullOrWhiteSpace(text)) { CheckStatus.Text = "Nothing to send."; return; }
+        // Send ONLY the reviewed, approved text. Never ReplyInput.
+        if (!_reviewed || _currentEntryId is null || _current is null) return;
+        var approved = ApprovedBox.Text;
+        if (string.IsNullOrWhiteSpace(approved)) { ComposerStatus.Text = "Nothing to send."; return; }
 
         var confirm = MessageBox.Show(this,
-            $"Send this reply to {_current.SenderName}?\n\nIt will be sent through Outlook now.",
+            $"Send this approved reply to {_current.SenderName}?\n\nIt will be sent through Outlook now (your Outlook signature is included).",
             "Send reply", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (confirm != MessageBoxResult.Yes) return;
 
         try
         {
             SendButton.IsEnabled = false;
-            var recipients = _outlook.SendReply(_currentEntryId, text);
-            CheckStatus.Text = $"Sent to {recipients}.";
-            DraftBox.Clear();
-            PreparedBox.Clear();
-            VerdictText.Text = "";
-            NoteText.Text = "";
-            CopyButton.IsEnabled = false;
+            var recipients = _outlook.SendReply(_currentEntryId, approved);
+            ResetComposer();
+            ComposerStatus.Text = $"Sent to {recipients}.";
         }
         catch (Exception ex)
         {
@@ -392,13 +411,16 @@ public partial class MainWindow : Window
 
     private void ResetComposer()
     {
-        DraftBox.Clear();
-        PreparedBox.Clear();
+        ReplyInput.Clear();
+        ApprovedBox.Clear();
+        DiffView.Inlines.Clear();
         VerdictText.Text = "";
-        NoteText.Text = "";
-        CheckStatus.Text = "";
-        CopyButton.IsEnabled = false;
+        ComposerStatus.Text = "";
+        _reviewed = false;
         SendButton.IsEnabled = false;
+        ReviewPanel.Visibility = Visibility.Collapsed;
+        ComposePanel.Visibility = Visibility.Visible;
+        ReplyHeader.Text = _current is not null ? $"↩ Reply to {_current.SenderName}" : "↩ Reply";
     }
 
     private void NavigateSafe(string html)
