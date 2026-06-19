@@ -34,7 +34,7 @@ public partial class MainWindow : Window
     {
         InitThemeControls();
         await InitWebViewAsync();
-        LoadInbox();
+        LoadFolders();
         _ = RefreshUsageAsync();
     }
 
@@ -148,21 +148,57 @@ public partial class MainWindow : Window
         BodyView.CoreWebView2.NavigateToString(Shell("Select an email to read it here."));
     }
 
-    private void LoadInbox()
+    // ---- Folders & Outlook/Teams mode ----
+
+    private void LoadFolders()
     {
         try
         {
-            var items = _outlook.GetRecentInbox(100);
-            EmailList.ItemsSource = items;
-            StatusText.Text = $"{items.Count} messages loaded.";
+            FolderTree.ItemsSource = _outlook.GetFolderTree();
+            var (entryId, storeId) = _outlook.DefaultInboxId();
+            LoadFolderMessages(entryId, storeId, "Inbox");
         }
         catch (Exception ex)
         {
             StatusText.Text = "Could not read Outlook.";
             MessageBox.Show(this,
                 ex.Message + "\n\nMake sure classic Outlook is running and signed in.",
-                "Correspondence Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Composure", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void LoadFolderMessages(string entryId, string storeId, string headerName)
+    {
+        try
+        {
+            var items = _outlook.GetMessages(entryId, storeId, 100);
+            EmailList.ItemsSource = items;
+            ListHeader.Text = headerName;
+            StatusText.Text = $"{items.Count} messages.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Couldn't open folder: " + ex.Message;
+        }
+    }
+
+    private void FolderTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is not FolderNode f || string.IsNullOrEmpty(f.EntryId)) return;
+        LoadFolderMessages(f.EntryId, f.StoreId, f.Name);
+    }
+
+    private void Mode_Changed(object sender, RoutedEventArgs e)
+    {
+        // May fire during XAML init before all elements exist — guard.
+        if (MailListPanel is null || ReadingPane is null || TeamsPane is null || FolderTree is null || MailSplitter is null) return;
+        bool teams = TeamsModeBtn.IsChecked == true;
+        var mailVis = teams ? Visibility.Collapsed : Visibility.Visible;
+        MailListPanel.Visibility = mailVis;
+        ReadingPane.Visibility = mailVis;
+        MailSplitter.Visibility = mailVis;
+        FolderTree.Visibility = mailVis;
+        TeamsPane.Visibility = teams ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void EmailList_SelectionChanged(object sender, SelectionChangedEventArgs e)
