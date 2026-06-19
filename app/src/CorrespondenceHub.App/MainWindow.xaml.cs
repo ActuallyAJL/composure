@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Interop;
 using System.Windows.Media;
 using CorrespondenceHub.App.Theming;
 using CorrespondenceHub.Core;
@@ -28,6 +30,77 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+    }
+
+    // ---- Dynamic window behavior (no maximize; collapsible panels; monitor-fit) ----
+
+    private const double NavWidth = 210, ListWidth = 380, SplitSize = 5, ComposerHeight = 320;
+    private const int GWL_STYLE = -16, WS_MAXIMIZEBOX = 0x10000;
+
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var hwnd = new WindowInteropHelper(this).Handle;       // remove the maximize box
+        SetWindowLong(hwnd, GWL_STYLE, GetWindowLong(hwnd, GWL_STYLE) & ~WS_MAXIMIZEBOX);
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal; // belt & suspenders
+        base.OnStateChanged(e);
+    }
+
+    private void NavToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool show = NavToggle.IsChecked == true;
+        NavCol.Width = show ? new GridLength(NavWidth) : new GridLength(0);
+        NavSplitterCol.Width = show ? new GridLength(SplitSize) : new GridLength(0);
+        NavSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        GrowWidth(show, NavWidth + SplitSize);
+    }
+
+    private void ListToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool show = ListToggle.IsChecked == true;
+        MsgCol.Width = show ? new GridLength(ListWidth) : new GridLength(0);
+        MailSplitterCol.Width = show ? new GridLength(SplitSize) : new GridLength(0);
+        MailSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        MailListPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        GrowWidth(show, ListWidth + SplitSize);
+    }
+
+    private void ReplyToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool show = ReplyToggle.IsChecked == true;
+        ComposerRow.Height = show ? new GridLength(ComposerHeight) : new GridLength(0);
+        ComposerSplitterRow.Height = show ? new GridLength(SplitSize) : new GridLength(0);
+        ComposerSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        // grow/shrink the window height; left edge & top stay put unless monitor-fit moves them
+        Height += show ? (ComposerHeight + SplitSize) : -(ComposerHeight + SplitSize);
+        ClampToMonitor();
+    }
+
+    /// <summary>Grows right / shrinks in by a panel's width; left edge stays put (subject to monitor-fit).</summary>
+    private void GrowWidth(bool grow, double delta)
+    {
+        Width += grow ? delta : -delta;
+        ClampToMonitor();
+    }
+
+    /// <summary>Keep the window within the work area: never cut off, prefer keeping Left fixed,
+    /// only shift it (or clamp size) when the window would spill past the monitor edge.</summary>
+    private void ClampToMonitor()
+    {
+        var wa = SystemParameters.WorkArea; // DIPs, primary monitor
+        if (Width > wa.Width) Width = wa.Width;
+        if (Height > wa.Height) Height = wa.Height;
+        if (Left + Width > wa.Right) Left = wa.Right - Width;
+        if (Left < wa.Left) Left = wa.Left;
+        if (Top + Height > wa.Bottom) Top = wa.Bottom - Height;
+        if (Top < wa.Top) Top = wa.Top;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
