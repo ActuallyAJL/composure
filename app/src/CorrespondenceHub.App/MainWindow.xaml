@@ -4,12 +4,24 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="Composure" Height="820" Width="1180"
         WindowStartupLocation="CenterScreen"
-        FontFamily="Segoe UI"
+        Background="{DynamicResource WindowBg}"
+        FontFamily="{DynamicResource AppFont}"
         Loaded="Window_Loaded">
   <DockPanel>
-    <Border DockPanel.Dock="Top" Background="#2B2B2B" Padding="14,5">
-      <TextBlock x:Name="UsageBar" Foreground="#DDDDDD" FontSize="11" Text="Usage: loading…"/>
+    <!-- TOP: usage + theme controls (status strip stays dark in both themes) -->
+    <Border DockPanel.Dock="Top" Background="{DynamicResource UsageBarBg}" Padding="14,5">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="Font" Foreground="#9AA0A6" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <ComboBox x:Name="FontCombo" Width="120" FontSize="11" SelectionChanged="FontCombo_SelectionChanged"/>
+          <TextBlock Text="Accent" Foreground="#9AA0A6" FontSize="11" VerticalAlignment="Center" Margin="12,0,6,0"/>
+          <ComboBox x:Name="AccentCombo" Width="90" FontSize="11" SelectionChanged="AccentCombo_SelectionChanged"/>
+          <Button x:Name="ThemeToggle" Content="🌙 Dark" Click="ThemeToggle_Click" Margin="12,0,0,0" Padding="10,3" FontSize="11"/>
+        </StackPanel>
+        <TextBlock x:Name="UsageBar" Foreground="#DDDDDD" FontSize="11" Text="Usage: loading…" VerticalAlignment="Center"/>
+      </DockPanel>
     </Border>
+
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="400" MinWidth="300"/>
@@ -18,12 +30,12 @@
         </Grid.ColumnDefinitions>
 
         <!-- LEFT: message list -->
-        <DockPanel Grid.Column="0" Background="#FAFAFA">
-            <Border DockPanel.Dock="Top" Background="#1F6FEB" Padding="14,12">
+        <DockPanel Grid.Column="0" Background="{DynamicResource PanelBg}">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBar}" Padding="14,12">
                 <TextBlock Text="Inbox — 100 most recent" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
             </Border>
-            <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="14,6" Foreground="#888" FontSize="11" Text="Loading…"/>
-            <ListView x:Name="EmailList" BorderThickness="0" Background="Transparent"
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="14,6" Foreground="{DynamicResource TextMuted}" FontSize="11" Text="Loading…"/>
+            <ListView x:Name="EmailList" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextPrimary}"
                       SelectionChanged="EmailList_SelectionChanged"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemContainerStyle>
@@ -36,21 +48,21 @@
                     <DataTemplate>
                         <StackPanel>
                             <DockPanel>
-                                <TextBlock Text="{Binding ReceivedDisplay}" DockPanel.Dock="Right" Foreground="#9AA0A6" FontSize="11"/>
-                                <TextBlock Text="{Binding SenderName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding ReceivedDisplay}" DockPanel.Dock="Right" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
+                                <TextBlock Text="{Binding SenderName}" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
-                            <TextBlock Text="{Binding Subject}" FontSize="12" Foreground="#202124" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                            <TextBlock Text="{Binding Preview}" FontSize="11" Foreground="#9AA0A6" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding Subject}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                            <TextBlock Text="{Binding Preview}" FontSize="11" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                         </StackPanel>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
         </DockPanel>
 
-        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="#E8EAED"/>
+        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{DynamicResource Divider}"/>
 
         <!-- RIGHT: reading pane + reply composer -->
-        <Grid Grid.Column="2" Background="White">
+        <Grid Grid.Column="2" Background="{DynamicResource WindowBg}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*" MinHeight="120"/>
@@ -58,21 +70,21 @@
                 <RowDefinition Height="320" MinHeight="180"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Padding="18,14" BorderBrush="#E8EAED" BorderThickness="0,0,0,1">
+            <Border Grid.Row="0" Padding="18,14" BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
                 <StackPanel>
-                    <TextBlock x:Name="DetailSubject" Text="" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="DetailMeta" Text="Select an email on the left to read it." FontSize="12" Foreground="#777" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="DetailSubject" Text="" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="DetailMeta" Text="Select an email on the left to read it." FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,5,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
 
             <wv2:WebView2 Grid.Row="1" x:Name="BodyView"/>
 
-            <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="#E8EAED"/>
+            <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" Background="{DynamicResource Divider}"/>
 
             <!-- Reply composer -->
-            <DockPanel Grid.Row="3" Background="#F7F8FA">
-                <Border DockPanel.Dock="Top" Background="#EEF1F5" Padding="14,8">
-                    <TextBlock Text="Draft a reply — Claude checks it before it leaves" FontWeight="SemiBold" FontSize="12" Foreground="#333"/>
+            <DockPanel Grid.Row="3" Background="{DynamicResource ComposerBg}">
+                <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBg}" Padding="14,8">
+                    <TextBlock Text="Draft a reply — Claude checks it before it leaves" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
                 </Border>
                 <Grid Margin="14,10,14,12">
                     <Grid.ColumnDefinitions>
@@ -83,27 +95,29 @@
 
                     <!-- Your draft -->
                     <DockPanel Grid.Column="0">
-                        <TextBlock DockPanel.Dock="Top" Text="Your draft" FontSize="11" Foreground="#888" Margin="0,0,0,4"/>
+                        <TextBlock DockPanel.Dock="Top" Text="Your draft" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
                         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <Button x:Name="CheckButton" Content="Check with Claude" Click="CheckButton_Click" Padding="14,6" DockPanel.Dock="Left"/>
-                            <TextBlock x:Name="CheckStatus" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#777" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="CheckStatus" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" FontSize="11" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
                         <TextBox x:Name="DraftBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                                 FontSize="13" Padding="8" Background="White"/>
+                                 FontSize="13" Padding="8"
+                                 Background="{DynamicResource WindowBg}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"/>
                     </DockPanel>
 
                     <!-- Prepared reply -->
                     <DockPanel Grid.Column="2">
-                        <TextBlock DockPanel.Dock="Top" Text="Prepared reply (edit if needed)" FontSize="11" Foreground="#888" Margin="0,0,0,4"/>
+                        <TextBlock DockPanel.Dock="Top" Text="Prepared reply (edit if needed)" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,4"/>
                         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <Button x:Name="SendButton" Content="Send reply" Click="SendButton_Click" Padding="16,6" DockPanel.Dock="Left"
-                                    IsEnabled="False" Background="#1F6FEB" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
+                                    IsEnabled="False" Background="{DynamicResource Accent}" Foreground="White" FontWeight="SemiBold" BorderThickness="0"/>
                             <Button x:Name="CopyButton" Content="Copy" Click="CopyButton_Click" Padding="12,6" Margin="8,0,0,0" DockPanel.Dock="Left" IsEnabled="False"/>
                             <TextBlock x:Name="VerdictText" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
-                        <TextBlock x:Name="NoteText" DockPanel.Dock="Top" Text="" FontSize="11" Foreground="#A85B00" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="NoteText" DockPanel.Dock="Top" Text="" FontSize="11" Foreground="#C8862B" TextWrapping="Wrap" Margin="0,0,0,4"/>
                         <TextBox x:Name="PreparedBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                                 FontSize="13" Padding="8" Background="#FFFDF5"/>
+                                 FontSize="13" Padding="8"
+                                 Background="{DynamicResource PreparedBg}" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource TextPrimary}"/>
                     </DockPanel>
                 </Grid>
             </DockPanel>
