@@ -27,10 +27,28 @@ public sealed class OutlookService
     /// <summary>The N most recent Inbox messages, newest first.</summary>
     public IReadOnlyList<EmailSummary> GetRecentInbox(int count = 100)
     {
+        var (entryId, storeId) = DefaultInboxId();
+        return GetMessages(entryId, storeId, count);
+    }
+
+    /// <summary>EntryID/StoreID of the default Inbox (for the initial folder selection).</summary>
+    public (string entryId, string storeId) DefaultInboxId()
+    {
         EnsureConnected();
         dynamic inbox = _ns!.GetDefaultFolder(OlFolderInbox);
-        dynamic items = inbox.Items;
-        try { items.Sort("[ReceivedTime]", true); } catch { /* best effort */ }
+        try { return (SafeStr(() => (string)inbox.EntryID), SafeStr(() => (string)inbox.StoreID)); }
+        finally { Release(inbox); }
+    }
+
+    /// <summary>The N most recent messages in an arbitrary folder, newest first.</summary>
+    public IReadOnlyList<EmailSummary> GetMessages(string entryId, string storeId, int count = 100)
+    {
+        EnsureConnected();
+        dynamic folder = string.IsNullOrEmpty(storeId)
+            ? _ns!.GetFolderFromID(entryId)
+            : _ns!.GetFolderFromID(entryId, storeId);
+        dynamic items = folder.Items;
+        try { items.Sort("[ReceivedTime]", true); } catch { /* some folders lack ReceivedTime */ }
 
         var list = new List<EmailSummary>(count);
         foreach (dynamic item in items)
@@ -55,6 +73,46 @@ public sealed class OutlookService
             finally { Release(item); }
         }
         return list;
+    }
+
+    /// <summary>Builds the mail-folder tree across all stores (mailboxes), with unread counts.</summary>
+    public IReadOnlyList<FolderNode> GetFolderTree()
+    {
+        EnsureConnected();
+        var roots = new List<FolderNode>();
+        foreach (dynamic store in _ns!.Folders)
+        {
+            try { var n = BuildFolder(store, 0, isStore: true); if (n != null) roots.Add(n); }
+            catch { /* skip a store we can't read */ }
+            finally { Release(store); }
+        }
+        return roots;
+    }
+
+    private FolderNode? BuildFolder(dynamic folder, int depth, bool isStore = false)
+    {
+        var node = new FolderNode
+        {
+            Name = SafeStr(() => (string)folder.Name),
+            EntryId = SafeStr(() => (string)folder.EntryID),
+            StoreId = SafeStr(() => (string)folder.StoreID),
+            Unread = SafeInt(() => (int)folder.UnReadItemCount),
+            IsStore = isStore,
+        };
+        int defType = SafeInt(() => (int)folder.DefaultItemType, -1);
+
+        if (depth < 6)
+        {
+            foreach (dynamic sub in folder.Folders)
+            {
+                try { var c = BuildFolder(sub, depth + 1); if (c != null) node.Children.Add(c); }
+                catch { /* skip */ }
+                finally { Release(sub); }
+            }
+        }
+
+        // Keep stores, mail folders (DefaultItemType 0 = olMailItem), and anything with mail descendants.
+        return (isStore || defType == 0 || node.Children.Count > 0) ? node : null;
     }
 
     /// <summary>Full content for one message, by Outlook EntryID.</summary>
@@ -112,6 +170,7 @@ public sealed class OutlookService
 
     private static string SafeStr(Func<string> f) { try { return f() ?? ""; } catch { return ""; } }
     private static bool SafeBool(Func<bool> f) { try { return f(); } catch { return false; } }
+    private static int SafeInt(Func<int> f, int dflt = 0) { try { return f(); } catch { return dflt; } }
     private static DateTime SafeDate(Func<DateTime> f) { try { return f(); } catch { return default; } }
     private static void Release(object o) { try { if (o is not null && Marshal.IsComObject(o)) Marshal.ReleaseComObject(o); } catch { } }
 }
